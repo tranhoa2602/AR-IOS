@@ -1,20 +1,165 @@
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, Pressable, Linking, Platform } from 'react-native';
+import { NavigationContainer } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { WebView } from 'react-native-webview';
 
-export default function App() {
+const Stack = createNativeStackNavigator();
+
+function HomeScreen({ navigation }) {
   return (
     <View style={styles.container}>
-      <Text>Open up App.js to start working on your app!</Text>
-      <StatusBar style="auto" />
+      <Text style={styles.title}>AR Camera Fixed Model</Text>
+      <View style={styles.buttons}>
+        <Pressable style={[styles.button, styles.ar]} onPress={() => navigation.navigate('AR')}>
+          <Text style={styles.buttonText}>🕶️ Xem AR</Text>
+        </Pressable>
+        <Pressable style={[styles.button, styles.link]} onPress={() => Linking.openURL('https://teams.live.com/v2')}>
+          <Text style={styles.buttonText}>▶️ Ghé Thăm</Text>
+        </Pressable>
+      </View>
+      <StatusBar style="light" />
     </View>
   );
 }
 
+const html = `<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>AR Camera Fixed Model</title>
+    <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
+    <style>
+      html, body { margin: 0; height: 100%; background: #0b0c10; color: #fff; font-family: -apple-system, system-ui, Segoe UI, Roboto, Arial, sans-serif; overflow: hidden; }
+      model-viewer { width: 100%; height: 100%; --ar-button-display: none; background: #0b0c10; }
+      .button-group { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); display: flex; gap: 16px; z-index: 10; }
+      .button-group button { flex: 1; width: 160px; padding: 14px 20px; border: none; border-radius: 16px; font-weight: 600; font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.4); transition: transform .2s ease, filter .25s ease, box-shadow .2s ease; will-change: transform, filter, box-shadow; backdrop-filter: blur(12px); }
+      .button-group button:hover { transform: translateY(-2px); filter: brightness(1.1); box-shadow: 0 12px 28px rgba(0,0,0,0.5); }
+      .button-group button:active { transform: scale(0.95); }
+      .ar-btn { background: linear-gradient(135deg, #ffd700, #ff8c00); color: #1a1a1a; }
+      .link-btn { background: linear-gradient(135deg, #ff3b3b, #d81b60); color: #fff; }
+      .btn-icon { font-size: 20px; transform: translateY(1px); }
+    </style>
+  </head>
+  <body>
+    <model-viewer id="mv" src="https://raw.githubusercontent.com/tranhoa2602/AR-JS/main/module/source/chibialice.glb" ios-src="https://raw.githubusercontent.com/tranhoa2602/AR-JS/main/ChibiAlice.usdz" ar autoplay camera-controls ar-modes="scene-viewer webxr quick-look" ar-scale="Fixed" ar-placement="floor" alt="Chibi Alice"></model-viewer>
+
+    <div class="button-group">
+      <button class="ar-btn" id="customAR"><span class="btn-icon">🕶️</span> Xem AR</button>
+      <button class="link-btn" onclick="window.open('https://teams.live.com/v2', '_blank')"><span class="btn-icon">▶️</span> Ghé Thăm</button>
+    </div>
+
+    <audio id="Sound" src="https://raw.githubusercontent.com/tranhoa2602/AR-JS/main/timo-timo.mp3" preload="auto" loop></audio>
+
+    <script>
+      const mv = document.getElementById('mv');
+      const Sound = document.getElementById('Sound');
+      const customAR = document.getElementById('customAR');
+      let audioContext = null;
+      let audioSource = null;
+      async function playAudioInAR(){
+        if(!audioContext){ audioContext = new (window.AudioContext||window.webkitAudioContext)(); }
+        try{
+          if(audioContext.state==='suspended'){ await audioContext.resume(); }
+          if(audioSource){ audioSource.stop(); audioSource = null; }
+          setTimeout(async ()=>{
+            try{
+              const response = await fetch('https://raw.githubusercontent.com/tranhoa2602/AR-JS/main/timo-timo.mp3');
+              const arrayBuffer = await response.arrayBuffer();
+              const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+              const source = audioContext.createBufferSource();
+              source.buffer = audioBuffer; source.loop = true; source.connect(audioContext.destination); source.start(); audioSource = source;
+            }catch(e){ console.log('Web Audio API lỗi:', e); }
+          });
+        }catch(e){ console.log('Lỗi khởi tạo AudioContext:', e); }
+      }
+      customAR.addEventListener('click', async (event)=>{
+        event.preventDefault();
+        if(!audioContext){ audioContext = new (window.AudioContext||window.webkitAudioContext)(); }
+        try{ Sound.currentTime = 0; const playPromise = Sound.play(); if(playPromise !== undefined){ await playPromise; Sound.pause(); } }catch(e){ console.log('Unlock audio thất bại:', e); alert('Vui lòng cho phép âm thanh trong trình duyệt để nghe âm thanh!'); }
+        try{ await playAudioInAR(); }catch(e){ console.log('Lỗi phát audio ban đầu:', e); }
+        try{ await mv.activateAR(); }catch(arErr){ console.log('Kích hoạt AR thất bại:', arErr); }
+      });
+      mv.addEventListener('ar-status', async (e)=>{
+        const status = e.detail.status; console.log('AR status:', status);
+        if(status==='session-started'){
+          try{
+            if(audioContext && audioContext.state==='suspended'){ await audioContext.resume(); }
+            if(!audioSource){ await playAudioInAR(); }
+            setTimeout(async ()=>{ try{ Sound.currentTime = 0; Sound.volume = 0.7; const playPromise = Sound.play(); if(playPromise !== undefined){ await playPromise; console.log('Audio đang phát trong AR (HTML audio)'); } }catch(err){ console.log('Lỗi phát audio <audio> trong AR:', err); } }, 1000);
+          }catch(err){
+            console.log('Lỗi phát audio trong AR:', err);
+            setTimeout(async ()=>{ try{ await Sound.play(); }catch(retryErr){ console.log('Retry audio thất bại:', retryErr); } }, 5100);
+          }
+        } else if(status==='not-presenting'){
+          Sound.pause(); Sound.currentTime = 0; if(audioSource){ audioSource.stop(); audioSource = null; } if(audioContext){ audioContext.suspend(); } console.log('Audio dừng khi thoát AR');
+        }
+      });
+      document.addEventListener('visibilitychange', async ()=>{
+        if(document.hidden){
+          Sound.pause(); Sound.currentTime = 0; if(audioSource){ audioSource.stop(); audioSource = null; } if(audioContext){ audioContext.suspend(); }
+        } else {
+          try{ if(audioContext && audioContext.state==='suspended'){ await audioContext.resume(); } if(mv.getStatus && mv.getStatus().status==='session-started'){ await playAudioInAR(); await Sound.play(); } }catch(e){ console.log('Resume audio thất bại:', e); }
+        }
+      });
+      document.addEventListener('touchstart', async ()=>{
+        if(!audioContext){ audioContext = new (window.AudioContext||window.webkitAudioContext)(); await audioContext.resume(); }
+        if(Sound.paused && !Sound.ended){ Sound.play().then(()=>{ Sound.pause(); }).catch((e)=>console.log('Touch unlock thất bại:', e)); }
+      }, { once: true });
+    </script>
+  </body>
+</html>`;
+
+function ARScreen() {
+  if (Platform.OS === 'web') {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#0b0c10' }}>
+        <div style={{ width: '100%', height: '100%' }}>
+          <iframe
+            title="ARViewer"
+            srcDoc={html}
+            style={{ border: 'none', width: '100%', height: '100%' }}
+            allow="camera; microphone; autoplay; gyroscope; accelerometer; xr-spatial-tracking"
+            allowFullScreen
+          />
+        </div>
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: '#0b0c10' }}>
+      <WebView
+        originWhitelist={["*"]}
+        allowsInlineMediaPlayback
+        javaScriptEnabled
+        domStorageEnabled
+        mediaPlaybackRequiresUserAction
+        source={{ html }}
+        style={{ flex: 1 }}
+      />
+    </View>
+  );
+}
+
+export default function App() {
+  return (
+    <NavigationContainer>
+      <Stack.Navigator>
+        <Stack.Screen name="Home" component={HomeScreen} options={{ title: 'AR-JS', headerShown: false }} />
+        <Stack.Screen name="AR" component={ARScreen} options={{ title: 'Xem AR', headerBackTitle: 'Back' }} />
+      </Stack.Navigator>
+    </NavigationContainer>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  container: { flex: 1, backgroundColor: '#0b0c10', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  title: { color: '#fff', fontWeight: '700', fontSize: 20, marginBottom: 20 },
+  buttons: { flexDirection: 'row', gap: 16 },
+  button: { paddingVertical: 14, paddingHorizontal: 20, borderRadius: 16, shadowColor: '#000', shadowOpacity: 0.4, shadowOffset: { width: 0, height: 8 }, shadowRadius: 24 },
+  ar: { backgroundColor: '#ffd700' },
+  link: { backgroundColor: '#d81b60', marginLeft: 16 },
+  buttonText: { color: '#1a1a1a', fontWeight: '700' }
 });
